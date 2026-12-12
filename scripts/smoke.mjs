@@ -17,5 +17,6 @@ try{
  for(const [button,extension] of [['↓ MIDI','.mid'],['↓ WAV','.wav'],['Save project','.json']]){const [d]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:button,exact:true}).click()]);assert.ok(d.suggestedFilename().endsWith(extension));const stream=await d.createReadStream();const chunks=[];for await(const chunk of stream)chunks.push(chunk);const data=Buffer.concat(chunks);assert.ok(data.length>40);if(extension==='.wav'){assert.equal(data.toString('ascii',0,4),'RIFF');assert.ok(data.subarray(44).some(x=>x!==0));}if(extension==='.mid')assert.equal(data.toString('ascii',0,4),'MThd');}
  await page.reload();assert.equal(await page.locator('.chord').count(),5);
  await page.setViewportSize({width:390,height:844});await page.waitForTimeout(200);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
- assert.deepEqual(errors,[]);console.log('Chromium smoke passed: editing, transport, MIDI, non-silent WAV, project export, autosave, responsive layout.');
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>!!navigator.serviceWorker.controller);await page.context().setOffline(true);await page.reload();await page.locator('.chord').first().waitFor();assert.equal(await page.locator('.chord').count(),5);
+ assert.deepEqual(errors,[]);console.log('Chromium smoke passed: editing, transport, MIDI, non-silent WAV, project export, autosave, responsive layout, offline reload.');
 }finally{await browser?.close();server.kill();}
