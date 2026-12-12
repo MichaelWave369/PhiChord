@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {fresh,validate,chord,voicing,diatonic,arrange,totalBeats,STYLES,transform,QUALITIES} from '../src/music.js';
+import {encodeMidi} from '../src/midi.js';
+import {encodeWav} from '../src/audio.js';
+test('all chord qualities have valid intervals; inversion moves the bass',()=>{for(const q of Object.keys(QUALITIES)){const notes=voicing(chord(0,q));assert.equal(notes[0],48);assert.equal(notes.length,QUALITIES[q].length);assert.ok(voicing(chord(0,q,4,1))[0]>48);}assert.deepEqual(voicing(chord(0,'maj7')), [48,52,55,59]);});
+test('scale palette',()=>{assert.deepEqual(diatonic(0,'minor').map(c=>c.root),[0,2,3,5,7,8,10]);assert.deepEqual(diatonic(0,'major').map(c=>c.quality),['maj','min','min','maj','maj','min','dim']);});
+test('project validates and rejects invalid chords',()=>{const p=fresh();assert.deepEqual(validate(p),p);assert.throws(()=>validate({...p,chords:[]}));assert.throws(()=>validate({...p,chords:[chord(15)]}));assert.throws(()=>validate({...p,chords:[chord(0,'bad')]}));});
+test('all styles yield deterministic and bounded events; mute works',()=>{const p=fresh();p.swing=.45;p.humanize=1;for(const style of STYLES){p.style=style;const ev=arrange(p);assert.ok(ev.length>0);assert.deepEqual(ev,arrange(p));for(const e of ev){assert.ok(e.beat>=0&&e.beat+e.duration<=totalBeats(p)+1e-9);assert.ok(e.note>=0&&e.note<=127);assert.ok(e.velocity>=0&&e.velocity<=1);}}p.tracks.forEach(t=>t.enabled=false);assert.deepEqual(arrange(p),[]);});
+test('genre differences are real',()=>{const p=fresh();const fingerprints=STYLES.map(style=>JSON.stringify(arrange({...p,style})));assert.equal(new Set(fingerprints).size,STYLES.length);});
+test('mutations preserve original progression and bounds',()=>{const p=fresh();const original=JSON.stringify(p);assert.equal(transform(p,'mirror')[0].root,p.chords.at(-1).root);assert.equal(transform(p,'recursive').length,8);assert.equal(transform(p,'transpose')[0].root,1);assert.equal(JSON.stringify(p),original);});
+test('MIDI has correct chunk lengths and terminating event',()=>{const bytes=encodeMidi(fresh());const buf=Buffer.from(bytes);assert.equal(buf.toString('ascii',0,4),'MThd');assert.equal(buf.toString('ascii',14,18),'MTrk');assert.equal(buf.readUInt32BE(18),buf.length-22);assert.deepEqual([...buf.subarray(-3)],[255,47,0]);});
+test('PCM WAV writes signed stereo samples and header',()=>{const wav=Buffer.from(encodeWav({numberOfChannels:2,length:2,sampleRate:44100,getChannelData:i=>i?[0,.5]:[-1,1]}));assert.equal(wav.toString('ascii',0,4),'RIFF');assert.equal(wav.toString('ascii',8,12),'WAVE');assert.equal(wav.readUInt32LE(40),8);assert.equal(wav.readInt16LE(44),-32768);assert.equal(wav.readInt16LE(48),32767);});
